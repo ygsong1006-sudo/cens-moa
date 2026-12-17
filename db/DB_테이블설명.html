@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DB 스크립트 · 테이블 설명</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css">
+<style>
+  :root{--navy:#1b2a51;--red:#b41d32;--ink:#1d2433;--ink2:#566074;--line:#e2e6ee;--soft:#f5f7fa;--paper:#fff;
+    --sans:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;--mono:"Consolas","D2Coding","SFMono-Regular",monospace}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--soft);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.7;word-break:keep-all;overflow-wrap:break-word}
+  header{background:var(--navy);color:#fff;padding:36px 24px 30px}
+  header.secret{background:#5b0f1a}
+  header .in{max-width:980px;margin:0 auto}
+  header .k{font-size:12px;letter-spacing:.1em;opacity:.78}
+  header h1{margin:8px 0 6px;font-size:27px;line-height:1.3;text-wrap:balance}
+  header p{margin:0;opacity:.85;font-size:14px}
+  .wrap{max-width:980px;margin:0 auto;padding:26px 24px 60px}
+  .warn{background:#fdf1f2;border:1px solid #e7b9bf;color:#6d1622;border-radius:8px;padding:12px 16px;margin-bottom:20px;font-size:14px}
+  nav.toc{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 20px;margin-bottom:24px}
+  nav.toc b{font-size:13px;color:var(--ink2)}
+  nav.toc ol{margin:8px 0 0;padding-left:0;list-style:none;columns:2;column-gap:28px}
+  nav.toc li{margin:3px 0;break-inside:avoid}
+  nav.toc a{color:var(--navy);text-decoration:none}
+  nav.toc a:hover{text-decoration:underline}
+  main{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 36px 32px}
+  h2{font-size:21px;color:var(--navy);margin:38px 0 12px;padding-top:8px;border-top:2px solid var(--navy);text-wrap:balance}
+  main>h2:first-child,main>p:first-child+h2{margin-top:18px}
+  h3{font-size:16px;margin:24px 0 8px}
+  p,li{max-width:80ch}
+  a{color:var(--navy)}
+  strong{color:#111827}
+  code{font-family:var(--mono);font-size:13px;background:#eef1f6;padding:1px 5px;border-radius:4px}
+  td code{word-break:break-all}
+  pre{background:#16213e;color:#e6ebf5;padding:14px 16px;border-radius:6px;overflow-x:auto;line-height:1.55}
+  pre code{background:none;padding:0;color:inherit;font-size:12.5px;word-break:normal}
+  blockquote{margin:16px 0;padding:10px 16px;border-left:3px solid var(--navy);background:#f1f4f9}
+  .secret-doc blockquote{border-left-color:var(--red);background:#fdf1f2}
+  blockquote p{margin:4px 0}
+  hr{display:none}
+  .tbl{overflow-x:auto;margin:12px 0 18px;border:1px solid var(--line);border-radius:6px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  th{background:#eef1f6;color:var(--ink2);text-align:left;font-weight:600;padding:8px 10px;white-space:nowrap}
+  td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
+  ul,ol{padding-left:22px}
+  ul:has(> li > input[type=checkbox]){list-style:none;padding-left:2px}
+  li > input[type=checkbox]{margin:0 8px 0 0;vertical-align:-1px;accent-color:var(--navy)}
+  .fig{margin:16px 0 22px;padding:16px;background:var(--soft);border:1px solid var(--line);border-radius:6px}
+  .fig svg{width:100%;height:auto;display:block}
+  .fig figcaption{font-size:12.5px;color:var(--ink2);margin-top:8px}
+  .dg text{font-family:var(--sans);text-anchor:middle}
+  .dg .lbl{text-anchor:start;font-size:12.5px;font-weight:700;fill:var(--ink2)}
+  .dg .lbl.red{fill:var(--red)}
+  .dg .t1{font-size:15px;font-weight:700;fill:var(--navy)}
+  .dg .t1w{font-size:15px;font-weight:700;fill:#fff}
+  .dg .t2{font-size:12px;fill:var(--ink2)}
+  .dg .t2w{font-size:12px;fill:#cfd6e6}
+  .dg .t3{font-size:11px;fill:#6b7385}
+  .dg .r1{font-size:13.5px;font-weight:700;fill:var(--red)}
+  .dg .r2{font-size:12px;fill:#7a2a35}
+  footer{text-align:center;color:var(--ink2);font-size:12px;margin-top:20px}
+  @media (max-width:720px){main{padding:4px 18px 24px}nav.toc ol{columns:1}header h1{font-size:22px}}
+  @media print{body{background:#fff}header{background:#fff!important;color:var(--navy);padding:0 0 12px;border-bottom:2px solid var(--navy)}
+    main,nav.toc{border:none;padding:0}.wrap{padding:12px 0}h2{break-after:avoid}.tbl,pre,.fig{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <div class="k">CENS-택배모아 · 02 · DB 스크립트</div>
+  <h1>DB 스크립트 · 테이블 설명</h1>
+  <p>원본: DB_테이블설명.md (같은 내용)</p>
+</div></header>
+<div class="wrap">
+  
+  <main>
+<p>PostgreSQL 기준입니다. 원본 정의는 <code>01_소스코드/prisma/schema.prisma</code>이고, <code>schema.sql</code>은 그 파일에서
+<code>prisma migrate diff --from-empty --to-schema-datamodel</code>로 뽑은 DDL입니다(스키마를 바꾸면 다시 뽑으세요).</p>
+<h2 id="s1">파일</h2>
+<div class="tbl"><table><thead><tr><th>파일</th><th>내용</th><th>실행 순서</th></tr></thead><tbody><tr><td><code>schema.sql</code></td><td>테이블 17개, ENUM 10개, 인덱스·외래키 전체</td><td>1</td></tr><tr><td><code>seed_reference.sql</code></td><td>기준데이터만: 택배사 4곳(CJ만 사용), 운송장 대역 예시 1건</td><td>2</td></tr><tr><td>(소스코드) <code>prisma/seed.ts</code></td><td>샘플 고객사(AA물류)·판가·집화지·발송인·테스트 계정까지</td><td><code>npx prisma db seed</code></td></tr></tbody></table></div>
+<pre><code class="language-bash">psql -U postgres -d taekbaemoa_dev -f schema.sql
+psql -U postgres -d taekbaemoa_dev -f seed_reference.sql
+</code></pre>
+<p>두 스크립트는 빈 DB에서 실행을 확인했고, <code>seed_reference.sql</code>은 여러 번 실행해도 중복되지 않습니다.
+운영 데이터(실제 고객·주문)는 들어있지 않습니다.</p>
+<ul>
+<li>날짜는 모두 <code>TIMESTAMP(3)</code>(타임존 없음)이고 앱이 UTC로 저장합니다.</li>
+<li><code>id</code>는 Prisma가 앱에서 cuid를 만들어 넣기 때문에 DB 기본값이 없습니다. SQL로 직접 넣을 땐 id를 지정하세요.</li>
+<li><code>updatedAt</code>도 DB 기본값이 없고 Prisma가 채웁니다.</li>
+</ul>
+<h2 id="s2">테이블 한눈에</h2>
+<div class="tbl"><table><thead><tr><th>테이블</th><th>역할</th></tr></thead><tbody><tr><td><code>User</code></td><td>로그인 계정. <code>role</code>(OPERATOR/CLIENT/DRIVER/SUPER_ADMIN), <code>status</code>(PENDING/ACTIVE/REJECTED/INACTIVE). 수거기사는 <code>vehicleNo</code> 사용</td></tr><tr><td><code>ClientCompany</code></td><td>고객사. <code>code</code>(영문 2자리)가 주문번호 앞자리</td></tr><tr><td><code>PickupLocation</code></td><td>고객사 집화지(여러 곳 가능)</td></tr><tr><td><code>Sender</code></td><td>발송인(보내는 분). 집화지에 연결, <code>defaultPrintType</code> 보유</td></tr><tr><td><code>DriverClientAssignment</code></td><td>수거기사 ↔ 고객사 배정(다대다)</td></tr><tr><td><code>ClientViewLog</code></td><td>운영자의 &quot;고객 화면 보기&quot; 열람 기록</td></tr><tr><td><strong><code>CourierProvider</code></strong></td><td>택배사 목록. <code>code</code>=&#39;CJ&#39;. <strong><code>apiConfig</code>(TEXT)는 연동 설정용으로 비워둔 칸</strong></td></tr><tr><td><strong><code>CourierInvoiceRange</code></strong></td><td>택배사에서 받은 운송장 번호 대역. <code>currentNo</code>(마지막 발급 번호), <code>issuedCount</code></td></tr><tr><td><strong><code>Order</code></strong></td><td>주문 1건(=받는 분 1곳). 진행상태·사이즈·출력상태·집화/배송 시각</td></tr><tr><td><strong><code>OrderLabel</code></strong></td><td>박스 1개 = 1행. 수량이 3이면 3행, 각각 다른 운송장/바코드 번호</td></tr><tr><td><code>SizePriceTable</code></td><td>고객사별·사이즈별 계약 판가</td></tr><tr><td><code>ClientBilling</code></td><td>센터스토어 → 고객사 월 정산(확정 스냅샷 <code>detailJson</code>)</td></tr><tr><td><code>ManualSettlementItem</code></td><td>수기정산 항목(조정금액)</td></tr><tr><td><strong><code>CourierBilling</code></strong></td><td>택배사 → 센터스토어 정산. <strong>테이블만 있고 아직 쓰지 않음</strong> — CJ 청구 대사용</td></tr><tr><td><code>FeedbackReport</code></td><td>화면 내 피드백</td></tr><tr><td><code>NavItemOverride</code>, <code>FeatureFlag</code></td><td>화면설정(메뉴·버튼 켜고 끄기)</td></tr></tbody></table></div>
+<h2 id="s3">CJ 연동에서 주로 다룰 컬럼</h2>
+<h3><code>Order</code></h3>
+<div class="tbl"><table><thead><tr><th>컬럼</th><th>의미</th><th>비고</th></tr></thead><tbody><tr><td><code>orderNo</code></td><td>주문번호 8자리(고객코드2+일자2+순번4), 유니크</td><td>CJ 전송 시 고객 주문번호로 쓰기 좋음</td></tr><tr><td><code>senderNameSnapshot</code>, <code>senderId</code></td><td>보내는 분</td><td>주소·전화는 <code>Sender</code>에서</td></tr><tr><td><code>recipientName</code>, <code>recipientAddr</code>, <code>recipientZipcode</code>, <code>recipientPhone</code></td><td>받는 분</td><td>주소는 한 칸(상세주소 포함)</td></tr><tr><td><code>deliveryMessage</code></td><td>배송메시지</td><td></td></tr><tr><td><code>productName</code>, <code>quantity</code></td><td>품명, 박스 수</td><td>박스별 운송장은 <code>OrderLabel</code></td></tr><tr><td><code>requestedSize</code> / <code>confirmedSize</code></td><td>신청/확정 사이즈</td><td><code>SizeCode</code>: XS·S·M·L1·L2·IRREGULAR(극소·소·중·대1·대2·이형)</td></tr><tr><td><code>printType</code></td><td>DIRECT(직접출력: 운송장 즉시 발급) / ENTRUST(위탁출력: 바코드 먼저)</td><td></td></tr><tr><td><code>printStatus</code></td><td>UNPRINTED / PRINTED</td><td></td></tr><tr><td><code>invoiceNo</code>, <code>barcodeNo</code></td><td>1번 박스의 번호(호환용 사본)</td><td>실제 기준은 <code>OrderLabel</code></td></tr><tr><td><code>courierId</code></td><td>택배사</td><td></td></tr><tr><td><code>progress</code></td><td>REGISTERED → COLLECTING(집화지시) → COLLECTED(집화완료) → IN_TRANSIT → DELIVERED, 또는 ISSUE / RETURNED</td><td></td></tr><tr><td><code>collectedAt</code>, <code>inTransitAt</code>, <code>deliveredAt</code>, <code>returnedAt</code></td><td>단계별 시각</td><td><strong>지금 IN_TRANSIT/DELIVERED는 운영자가 손으로 바꿈</strong></td></tr></tbody></table></div>
+<h3><code>OrderLabel</code></h3>
+<p><code>(orderId, boxIndex)</code> 유니크. <code>invoiceNo</code>(운송장), <code>barcodeNo</code>(위탁출력 바코드 <code>BC-…</code>), <code>courierId</code>, <code>printedAt</code>.
+재출력해도 번호는 새로 발급하지 않고 이 행을 다시 씁니다.</p>
+<h3><code>CourierInvoiceRange</code></h3>
+<p><code>contractCode</code>, <code>registerMode</code>(DIRECT 직접등록 / API_AUTO 자동수신 — 화면상 선택지만 있고 API_AUTO 로직은 없음),
+<code>rangeType</code>(NORMAL / GUARANTEED 도착보장), <code>startNo</code>~`endNo<code>(최대 13자리 문자열), </code>currentNo<code>, </code>issuedCount`.</p>
+
+  </main>
+  <footer>CENS-택배모아 개발자 전달 자료 · 2026-12-17</footer>
+</div>
+</body>
+</html>

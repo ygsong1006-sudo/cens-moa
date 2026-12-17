@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CENS-택배모아 개발자 전달 패키지 — CJ대한통운 연동</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css">
+<style>
+  :root{--navy:#1b2a51;--red:#b41d32;--ink:#1d2433;--ink2:#566074;--line:#e2e6ee;--soft:#f5f7fa;--paper:#fff;
+    --sans:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;--mono:"Consolas","D2Coding","SFMono-Regular",monospace}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--soft);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.7;word-break:keep-all;overflow-wrap:break-word}
+  header{background:var(--navy);color:#fff;padding:36px 24px 30px}
+  header.secret{background:#5b0f1a}
+  header .in{max-width:980px;margin:0 auto}
+  header .k{font-size:12px;letter-spacing:.1em;opacity:.78}
+  header h1{margin:8px 0 6px;font-size:27px;line-height:1.3;text-wrap:balance}
+  header p{margin:0;opacity:.85;font-size:14px}
+  .wrap{max-width:980px;margin:0 auto;padding:26px 24px 60px}
+  .warn{background:#fdf1f2;border:1px solid #e7b9bf;color:#6d1622;border-radius:8px;padding:12px 16px;margin-bottom:20px;font-size:14px}
+  nav.toc{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 20px;margin-bottom:24px}
+  nav.toc b{font-size:13px;color:var(--ink2)}
+  nav.toc ol{margin:8px 0 0;padding-left:0;list-style:none;columns:2;column-gap:28px}
+  nav.toc li{margin:3px 0;break-inside:avoid}
+  nav.toc a{color:var(--navy);text-decoration:none}
+  nav.toc a:hover{text-decoration:underline}
+  main{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 36px 32px}
+  h2{font-size:21px;color:var(--navy);margin:38px 0 12px;padding-top:8px;border-top:2px solid var(--navy);text-wrap:balance}
+  main>h2:first-child,main>p:first-child+h2{margin-top:18px}
+  h3{font-size:16px;margin:24px 0 8px}
+  p,li{max-width:80ch}
+  a{color:var(--navy)}
+  strong{color:#111827}
+  code{font-family:var(--mono);font-size:13px;background:#eef1f6;padding:1px 5px;border-radius:4px}
+  td code{word-break:break-all}
+  pre{background:#16213e;color:#e6ebf5;padding:14px 16px;border-radius:6px;overflow-x:auto;line-height:1.55}
+  pre code{background:none;padding:0;color:inherit;font-size:12.5px;word-break:normal}
+  blockquote{margin:16px 0;padding:10px 16px;border-left:3px solid var(--navy);background:#f1f4f9}
+  .secret-doc blockquote{border-left-color:var(--red);background:#fdf1f2}
+  blockquote p{margin:4px 0}
+  hr{display:none}
+  .tbl{overflow-x:auto;margin:12px 0 18px;border:1px solid var(--line);border-radius:6px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  th{background:#eef1f6;color:var(--ink2);text-align:left;font-weight:600;padding:8px 10px;white-space:nowrap}
+  td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
+  ul,ol{padding-left:22px}
+  ul:has(> li > input[type=checkbox]){list-style:none;padding-left:2px}
+  li > input[type=checkbox]{margin:0 8px 0 0;vertical-align:-1px;accent-color:var(--navy)}
+  .fig{margin:16px 0 22px;padding:16px;background:var(--soft);border:1px solid var(--line);border-radius:6px}
+  .fig svg{width:100%;height:auto;display:block}
+  .fig figcaption{font-size:12.5px;color:var(--ink2);margin-top:8px}
+  .dg text{font-family:var(--sans);text-anchor:middle}
+  .dg .lbl{text-anchor:start;font-size:12.5px;font-weight:700;fill:var(--ink2)}
+  .dg .lbl.red{fill:var(--red)}
+  .dg .t1{font-size:15px;font-weight:700;fill:var(--navy)}
+  .dg .t1w{font-size:15px;font-weight:700;fill:#fff}
+  .dg .t2{font-size:12px;fill:var(--ink2)}
+  .dg .t2w{font-size:12px;fill:#cfd6e6}
+  .dg .t3{font-size:11px;fill:#6b7385}
+  .dg .r1{font-size:13.5px;font-weight:700;fill:var(--red)}
+  .dg .r2{font-size:12px;fill:#7a2a35}
+  footer{text-align:center;color:var(--ink2);font-size:12px;margin-top:20px}
+  @media (max-width:720px){main{padding:4px 18px 24px}nav.toc ol{columns:1}header h1{font-size:22px}}
+  @media print{body{background:#fff}header{background:#fff!important;color:var(--navy);padding:0 0 12px;border-bottom:2px solid var(--navy)}
+    main,nav.toc{border:none;padding:0}.wrap{padding:12px 0}h2{break-after:avoid}.tbl,pre,.fig{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <div class="k">CENS-택배모아 · 개발자 전달 패키지</div>
+  <h1>CENS-택배모아 개발자 전달 패키지 — CJ대한통운 연동</h1>
+  <p>전달일 2026-12-17 · 발주처: 센터스토어 · 원본: 00_README_먼저읽기.md (같은 내용)</p>
+</div></header>
+<div class="wrap">
+  
+  <main>
+<p>택배모아는 여러 고객사의 소량 택배를 센터스토어가 모아 집화·운송장 출력·정산까지 처리하는 웹 시스템입니다.
+이번 작업 목표는 <strong>CJ대한통운 연동</strong>(운송장 번호·주소 정제·접수·취소·배송 추적)입니다.</p>
+<p>모든 문서는 <strong>.md(원본)와 .html(브라우저로 보기) 두 가지</strong>로 들어 있습니다. 내용은 같습니다.</p>
+<h2 id="s1">들어있는 것</h2>
+<pre><code class="language-text">00_README_먼저읽기 (.md / .html)        ← 지금 이 문서
+01_소스코드/                             전체 소스 (Next.js 16 + Prisma + PostgreSQL)
+   README (.md / .html)                  실행 방법, 테스트 계정, 연동 관련 파일 위치
+   .env.example                          필요한 환경변수 목록
+02_DB스크립트/
+   schema.sql                            PostgreSQL 전체 스키마(테이블 17개)
+   seed_reference.sql                    기준데이터(택배사, 운송장 대역 예시)
+   DB_테이블설명 (.md / .html)            테이블·컬럼 설명, 연동에서 다룰 컬럼
+03_CJ대한통운_연동가이드 (.md / .html)    연동 설계·연결 위치·손봐야 할 코드·CJ 확인 목록
+04_운영구조_접근방법 (.md / .html)        지금 운영 구조도, 서버·DB 접근 방법, 배포 방법
+05_접속정보_비밀번호(대외비) (.md / .html) 운영 계정·DB 접속 문자열·환경변수 실제 값
+</code></pre>
+<h2 id="s2">읽는 순서</h2>
+<ol>
+<li><a href="04_운영구조_접근방법.html">04_운영구조_접근방법</a> — 시스템이 어디서 어떻게 돌아가는지</li>
+<li><a href="03_CJ대한통운_연동가이드.html">03_CJ대한통운_연동가이드</a> 1장 — CJ 계약·포털 접근 절차(발주처 준비 사항 포함)</li>
+<li><a href="01_소스코드/README.html">01_소스코드/README</a> — 로컬 실행</li>
+<li><a href="02_DB스크립트/DB_테이블설명.html">02_DB스크립트/DB_테이블설명</a> — 데이터 구조</li>
+<li><a href="03_CJ대한통운_연동가이드.html">03_CJ대한통운_연동가이드</a> 2~8장 — 설계와 작업 범위</li>
+<li><a href="05_접속정보_비밀번호(대외비).html">05_접속정보_비밀번호(대외비)</a> — 운영 화면·DB를 봐야 할 때만</li>
+</ol>
+<h2 id="s3">빠른 시작 (개발 환경)</h2>
+<pre><code class="language-bash"># 1) 개발용 PostgreSQL에 DB 만들고 스키마·기준데이터 넣기
+createdb -U postgres taekbaemoa_dev
+psql -U postgres -d taekbaemoa_dev -f 02_DB스크립트/schema.sql
+psql -U postgres -d taekbaemoa_dev -f 02_DB스크립트/seed_reference.sql
+
+# 2) 앱 실행
+cd 01_소스코드
+cp .env.example .env       # DATABASE_URL 등 채우기
+npm install
+npx prisma db seed         # 샘플 고객사·테스트 계정 (1)의 seed_reference와 겹쳐도 안전)
+npm run dev                # http://localhost:3000
+</code></pre>
+<h2 id="s4">보안</h2>
+<ul>
+<li><strong>05 문서는 대외비</strong>입니다. 운영 DB 소유자 계정과 운영 계정 비밀번호가 들어 있으니 작업 PC에만 두고, 다른 곳에 옮기지 마세요.</li>
+<li>소스코드에는 비밀값을 넣지 않았습니다. <code>.env</code>는 빠져 있고, <code>prisma/seed.ts</code>의 계정 비밀번호는
+환경변수(<code>SEED_TEST_PASSWORD</code>, <code>SEED_EMERGENCY_PASSWORD</code>)로 바꿨습니다. 실제 값은 05 문서에 있습니다.</li>
+<li>작업은 개발 환경(자기 PC의 개발용 DB)에서 하고, 운영 DB는 조회만 하세요.</li>
+</ul>
+<h2 id="s5">넣지 않은 것</h2>
+<ul>
+<li>실제 고객·주문 데이터 (운영 DB 안에만 있음)</li>
+<li>초기 SQLite 시절 마이그레이션 이력(<code>prisma/migrations</code>) — 현재 PostgreSQL 스키마와 맞지 않아 제외.
+스키마 반영은 <code>prisma db push</code> 또는 <code>schema.sql</code>.</li>
+<li><code>node_modules</code>, 빌드 결과물, 업로드 파일</li>
+<li>Netlify·Cloudflare·사무실 PC·도메인 관리 계정 (발주처가 직접 관리)</li>
+</ul>
+<p>CJ 계약정보(고객ID 등)와 Open API 포털 접근 권한은 발주처가 CJ에서 받아 별도로 전달합니다.</p>
+<h2 id="s6">문의</h2>
+<p>작업 범위·일정·CJ 담당자 연결은 발주처 담당자에게 문의해 주세요.</p>
+
+  </main>
+  <footer>CENS-택배모아 개발자 전달 자료 · 2026-12-17</footer>
+</div>
+</body>
+</html>

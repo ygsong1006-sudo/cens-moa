@@ -1,0 +1,441 @@
+generator client {
+  provider      = "prisma-client-js"
+  // 로컬 개발(Windows)에서 생성해도 Netlify Functions(AWS Lambda, Amazon Linux)용 엔진이
+  // 함께 내려받아지도록 배포 대상 플랫폼을 명시함 — 그래야 Windows에서 빌드해 배포해도 서버리스
+  // 런타임에서 정상 동작함
+  binaryTargets = ["native", "rhel-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── 인증 ────────────────────────────────────────────────
+
+enum Role {
+  OPERATOR    // 센터스토어(운영사) 담당자
+  CLIENT      // 고객사 담당자
+  DRIVER      // 수거기사
+  SUPER_ADMIN // 고객용 웹/수거기사 앱/관리자 웹 모두 접근 가능
+}
+
+enum UserStatus {
+  PENDING  // 계정 신청 후 승인 대기
+  ACTIVE   // 승인 완료
+  REJECTED // 승인 거부 (PENDING 상태에서 거부됨)
+  INACTIVE // 계정비활성화 (ACTIVE였던 계정을 운영자가 비활성화함) — REJECTED와 의미가 달라 구분함
+}
+
+model User {
+  id                 String     @id @default(cuid())
+  loginId            String     @unique
+  passwordHash       String
+  name               String
+  phone              String?
+  email              String? // 최초 비밀번호(승인/초기화 시 발급) 메일 발송용
+  privacyConsent     Boolean    @default(false) // 회원가입 시 개인정보 수집·이용 동의 여부(필수 동의)
+  role               Role
+  status             UserStatus @default(ACTIVE) // CLIENT 신규 신청은 PENDING으로 생성
+  mustChangePassword Boolean    @default(false)   // 관리자가 초기 비밀번호 발급 시 true
+  note               String?
+  clientId           String?
+  client             ClientCompany? @relation(fields: [clientId], references: [id])
+
+  // DRIVER 전용
+  vehicleNo     String? // 차량번호 — 변경은 관리자에게 유선 요청(자가수정 불가)
+  address       String?
+  phoneVerified Boolean  @default(false) // 가입 시 휴대폰 인증 여부
+
+  // CLIENT 신규가입 신청 시 제출한 정보 — 승인 전에는 clientId가 없고(신규 회사일 수 있으므로)
+  // 이 필드들에 신청 내용을 보관함. 승인 시 동일 사업자번호의 기존 회사가 있으면 거기에 합류시키고,
+  // 없으면 이 정보로 새 ClientCompany를 만들어 연결함 — 승인 후에도 신청 당시 원본 기록으로 남겨둠.
+  companyName     String?
+  businessNo      String?
+  pickupAddress   String?
+  pickupZipcode   String?
+  attachmentUrl   String?
+  attachmentName  String?
+
+  lastLoginAt DateTime? // 계정관리 화면의 "최근 로그인" 표시용
+
+  // 로그인 무차별대입 방어
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+
+  createdAt          DateTime   @default(now())
+
+  driverAssignments DriverClientAssignment[] // DRIVER 전용: 배정된 집화대상 고객사(다대다)
+  collectedOrders   Order[]                  @relation("OrderCollectedByDriver") // DRIVER 전용: 집화실적 조회용
+  clientViewLogs    ClientViewLog[]          // OPERATOR 전용: "고객 화면 보기" 열람 이력
+}
+
+// ── 고객사 ───────────────────────────────────────────────
+
+model ClientCompany {
+  id             String   @id @default(cuid())
+  code           String   @unique // 영문 대문자 2자리 고객코드 (주문번호 생성에 사용)
+  name           String
+  businessNo     String?  // 사업자등록번호
+  contactName    String?
+  contactPhone   String?
+  contactEmail   String?
+  note           String?  // 특기사항 (운영사 관리용 메모)
+
+  // 첨부자료 (사업자등록증 등) — 고객이 회원가입 시 등록, 고객용 웹/관리자 웹 양쪽에서 수정 가능
+  attachmentUrl  String?
+  attachmentName String?
+
+  // 집화지 정보 (고객은 조회만 가능, 변경은 영업담당자 협의)
+  pickupAddress  String?
+  pickupZipcode  String?
+  pickupPhone    String?
+  pickupManager  String?
+  pickupTimeNote String? // 집화예정시간 (계약 기준 텍스트, 예: "매일 14:00 이전 접수분 당일 집화")
+  pickupLat      Float?  // 집화경로 지도용 좌표 (최초 조회 시 지오코딩 후 캐시)
+  pickupLng      Float?
+
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  users             User[]
+  senders           Sender[]
+  orders            Order[]
+  priceRows         SizePriceTable[]
+  billings          ClientBilling[]
+  manualSettlementItems ManualSettlementItem[]
+  driverAssignments DriverClientAssignment[] // 집화대상 배정 — 다대다(기사 여러명 배정 가능, 대체배정 지원)
+  viewLogs          ClientViewLog[]           // 운영자가 "고객 화면 보기"로 열람한 이력
+  pickupLocations   PickupLocation[]          // 집화지(1개 이상) — 위 pickupAddress 등 단일 필드는 과거 호환용으로 남겨두고 실제로는 이걸 사용
+}
+
+// 고객사의 집화지 — 한 고객사가 여러 집화지를 가질 수 있음(예: "AA물류-집화지1", "AA물류-집화지2").
+// 대부분은 1개만 쓰지만, 여러 지점/창고를 운영하는 고객사를 위해 다건 지원. 발송인은 반드시 집화지 하나에 연결됨.
+model PickupLocation {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    ClientCompany @relation(fields: [clientId], references: [id])
+  name      String   // 예: "집화지1" — 고객사가 자유롭게 수정 가능
+  address   String
+  zipcode   String?
+  phone     String?
+  manager   String?
+  timeNote  String?  // 집화예정시간 (계약 기준 텍스트)
+  lat       Float?
+  lng       Float?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  senders   Sender[]
+}
+
+// 고객사 ↔ 수거기사 배정 (다대다) — 한 고객사에 여러 기사를 배정(백업/분산)할 수 있고,
+// 배정 없는 고객사는 모든 기사에게 노출됨(driver 쿼리 쪽 로직)
+model DriverClientAssignment {
+  id        String   @id @default(cuid())
+  driverId  String
+  driver    User     @relation(fields: [driverId], references: [id])
+  clientId  String
+  client    ClientCompany @relation(fields: [clientId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([driverId, clientId])
+}
+
+// 운영자가 고객관리에서 "고객 화면 보기"를 클릭한 이력 (감사 로그)
+model ClientViewLog {
+  id         String   @id @default(cuid())
+  operatorId String
+  operator   User     @relation(fields: [operatorId], references: [id])
+  clientId   String
+  client     ClientCompany @relation(fields: [clientId], references: [id])
+  viewedAt   DateTime @default(now())
+}
+
+// 발송인 (보내는분) — 로그인 고객사 기본 + 최대 50개까지 등록 가능(추가요금 발생)
+model Sender {
+  id               String   @id @default(cuid())
+  clientId         String
+  client           ClientCompany @relation(fields: [clientId], references: [id])
+  name             String   // 성명 or 기업명
+  address          String
+  zipcode          String?
+  phone            String?
+  isDefault        Boolean  @default(false)
+  pickupLocationId String?
+  pickupLocation   PickupLocation? @relation(fields: [pickupLocationId], references: [id])
+  defaultPrintType PrintType? // 이 발송인으로 주문 등록 시 출력형태 드롭다운의 기본값(변경은 가능)
+  createdAt        DateTime @default(now())
+
+  orders    Order[]
+}
+
+// ── 택배사 어댑터 ────────────────────────────────────────
+// 1차: CJ대한통운만 active=true. 한진 등은 미리 코드만 등록해두고
+// active=false 로 두어, 실제 연동 개발 시 어댑터 모듈만 추가하면 되도록 함.
+
+model CourierProvider {
+  id        String  @id @default(cuid())
+  code      String  @unique // 예: "CJ", "HANJIN", "LOTTE", "LOGEN"
+  name      String          // 예: "CJ대한통운", "한진택배"
+  active    Boolean @default(false)
+  apiConfig String? // JSON 문자열 (API 엔드포인트/키 등, 값은 .env 참조용 키 이름만 저장)
+
+  orders          Order[]
+  orderLabels     OrderLabel[]
+  courierBillings CourierBilling[]
+  invoiceRanges   CourierInvoiceRange[]
+}
+
+// ── 운송장 대역 관리 (기준정보 > 운송장대역관리) ────────────
+
+enum InvoiceRegisterMode {
+  DIRECT    // 직접등록 — 센터스토어가 대역을 직접 지정
+  API_AUTO  // API 자동수신 — 택배사/Parcel API로 실시간 대역 수신
+}
+
+enum InvoiceRangeType {
+  NORMAL     // 일반 대역
+  GUARANTEED // 도착보장 대역
+}
+
+model CourierInvoiceRange {
+  id           String   @id @default(cuid())
+  courierId    String
+  courier      CourierProvider @relation(fields: [courierId], references: [id])
+  contractCode String   // 계약코드 (배송 유형별 공통 적용)
+  registerMode InvoiceRegisterMode @default(DIRECT)
+  rangeType    InvoiceRangeType
+  startNo      String   // 최대 13자리
+  endNo        String   // 최대 13자리
+  currentNo    String?  // 최종 발행된 운송장번호
+  issuedCount  Int      @default(0) // 발행 건수 (잔여수량 = 전체 - issuedCount)
+
+  createdAt    DateTime @default(now())
+}
+
+// ── 사이즈 (실제 판가체계 기준 6종) ──────────────────────
+
+enum SizeCode {
+  XS        // 극소형
+  S         // 소형
+  M         // 중형
+  L1        // 대1형
+  L2        // 대2형
+  IRREGULAR // 이형
+}
+
+// ── 주문 ────────────────────────────────────────────────
+
+enum PrintType {
+  DIRECT   // 직접출력 (고객이 택배 운송장 프로그램으로 직접 출력)
+  ENTRUST  // 위탁출력 (센터스토어 위탁, 폼텍 라벨 바코드 출력)
+}
+
+enum PrintStatus {
+  UNPRINTED // 미출력
+  PRINTED   // 출력완료
+}
+
+// 관리자 웹 "주문처리" 화면 기준 표시명: REGISTERED=주문접수, COLLECTING=집화지시, COLLECTED=집화완료, ISSUE=이슈처리
+enum OrderProgress {
+  REGISTERED // 주문접수 - 아직 관리자가 집화지시 전. 고객이 수정/삭제 가능한 유일한 상태
+  COLLECTING // 집화지시 - 관리자가 수거기사에게 집화지시함. 이 단계부터는 고객이 수정/삭제 불가
+  COLLECTED  // 집화완료 - 송장/바코드 스캔 또는 출력 매칭 완료
+  IN_TRANSIT // 배송중
+  DELIVERED  // 배송완료
+  ISSUE      // 이슈처리
+  RETURNED   // 반품 - 정산 집계에서 제외되고 별도 반품 수량으로 표시됨
+}
+
+model Order {
+  id                 String   @id @default(cuid())
+  clientId           String
+  client             ClientCompany @relation(fields: [clientId], references: [id])
+
+  orderNo            String   @unique // 8자리: 고객코드2 + 주문일자(일)2 + 고유번호4
+  orderDate          DateTime // 주문일자(등록일자, 오늘 이후만 허용)
+
+  senderId           String?
+  sender             Sender?  @relation(fields: [senderId], references: [id])
+  senderNameSnapshot String   // 보내는분 성명/기업명 스냅샷
+  productName        String   // 품명
+  quantity           Int      @default(1)
+
+  recipientName      String
+  recipientAddr      String
+  recipientZipcode   String?
+  recipientPhone     String
+  deliveryMessage    String?
+
+  requestedSize      SizeCode  // 고객이 신청한 사이즈
+  confirmedSize       SizeCode? // 운영사가 실측 기준으로 확정한 사이즈 (판가 부과 기준). 수거기사 앱의 집화스캔은
+                                 // 바코드/운송장 코드 매칭용이며 사이즈를 직접 수정하지 않음 — 확정은 운영사 콘솔(/operator/orders)에서만 가능
+
+  printType          PrintType   @default(ENTRUST)
+  printStatus        PrintStatus @default(UNPRINTED)
+  barcodeExempt       Boolean     @default(false) // 동일상품 여러주소 발송 시 바코드 부착 면제
+  invoiceNo           String?     // 송장번호 (직접출력 시 즉시 부여, 위탁출력은 집화완료 시 부여)
+  barcodeNo           String?     // 바코드번호 (위탁출력 시 부여)
+  printedAt           DateTime?
+
+  courierId           String?
+  courier             CourierProvider? @relation(fields: [courierId], references: [id])
+
+  progress            OrderProgress @default(REGISTERED)
+  issueReason          String?
+  returnReason          String?   // RETURNED 상태 사유
+  returnedAt            DateTime?
+  collectedAt          DateTime?
+  collectedByDriverId  String?   // 수거기사관리 > 집화실적 조회용 (수거기사 앱에서 집화완료 처리 시 기록)
+  collectedByDriver     User?    @relation("OrderCollectedByDriver", fields: [collectedByDriverId], references: [id])
+  inTransitAt          DateTime?
+  deliveredAt          DateTime?
+
+  createdAt            DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  labels               OrderLabel[]
+}
+
+// 수량(quantity)이 2 이상이면 박스마다 별도의 운송장/바코드 번호가 필요함 — 출력 시 주문 1건당
+// quantity개의 OrderLabel을 만들어 각각 순번이 올라가는 번호를 부여함. 재출력은 전체를 다시
+// 찍거나, 특정 박스의 번호(code)를 지정해 그 한 장만 다시 찍을 수 있음(분실/오염 등).
+model OrderLabel {
+  id         String   @id @default(cuid())
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  boxIndex   Int      // 1부터 시작
+  invoiceNo  String?
+  barcodeNo  String?
+  courierId  String?
+  courier    CourierProvider? @relation(fields: [courierId], references: [id])
+  printedAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  @@unique([orderId, boxIndex])
+}
+
+// ── 판가 ────────────────────────────────────────────────
+
+model SizePriceTable {
+  id         String   @id @default(cuid())
+  clientId   String
+  client     ClientCompany @relation(fields: [clientId], references: [id])
+  sizeCode   SizeCode
+  basePrice  Int      // 원, VAT 별도 (계약판가)
+
+  @@unique([clientId, sizeCode])
+}
+
+// ── 정산: 센터스토어 → 고객사 (운영사 콘솔에서 청구) ──────
+
+enum BillingStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+}
+
+model ClientBilling {
+  id            String   @id @default(cuid())
+  clientId      String
+  client        ClientCompany @relation(fields: [clientId], references: [id])
+  targetMonth   String   // "2024-11" 형식
+  requestedAt   DateTime @default(now())
+  qtyNormal     Int      @default(0)
+  qtyReturn     Int      @default(0)
+  amount        Int      // 요청금액 합계
+  adjustAmount  Int      @default(0)
+  status        BillingStatus @default(REQUESTED)
+  settledAt     DateTime?
+  detailFileUrl String?
+  // 확정 시점의 일자별/사이즈별 상세 내역 스냅샷(JSON 문자열, {day,counts,amount,orderIds}[] 형태) —
+  // orderIds를 같이 저장해두어야 이후 같은 날짜에 추가로 집화완료된 주문을 중복 없이 구분해낼 수 있음.
+  // 확정 이후 원본 주문이 바뀌어도(반품/사이즈 재확정 등) 정산관리 화면/정산서/엑셀이 항상 이 값을
+  // 우선 표시하도록 하기 위함(단, 같은 날짜에 새로 집화완료된 주문은 별도의 미확정 행으로 계속 보임)
+  detailJson    String?
+
+  createdAt     DateTime @default(now())
+
+  manualItems   ManualSettlementItem[] // 이 정산서로 확정(정산확정)된 수기정산 항목들
+}
+
+// 시스템상 주문으로 오가지 않아 일반 집화완료 흐름으로는 잡히지 않는 정산 항목(이슈처리 주문을
+// 정산에 포함시키기로 한 경우, 별도 협의된 조정금액 등)을 운영자가 직접 등록해 정산관리 화면/
+// 정산서/정산확정 금액(ClientBilling.adjustAmount)에 포함시킬 수 있도록 함
+model ManualSettlementItem {
+  id          String   @id @default(cuid())
+  clientId    String
+  client      ClientCompany @relation(fields: [clientId], references: [id])
+  targetMonth String   // "2026-09" 형식 — 이 달의 정산관리 화면에 노출되고, 정산확정 시 해당 고객사의
+                        // adjustAmount에 합산됨
+  label       String   // 정산항목
+  amount      Int      // 정산금액 (음수면 차감 조정)
+  reason      String   // 신청사유
+  billingId   String?  // 정산확정 시 그 ClientBilling.id로 채워짐(null=아직 미확정, 화면에서 계속 편집/삭제 가능)
+  billing     ClientBilling? @relation(fields: [billingId], references: [id])
+  createdAt   DateTime @default(now())
+}
+
+// ── 정산: 택배사 → 센터스토어 ─────────────────────────────
+
+model CourierBilling {
+  id            String   @id @default(cuid())
+  courierId     String
+  courier       CourierProvider @relation(fields: [courierId], references: [id])
+  targetMonth   String
+  requestedAt   DateTime @default(now())
+  qty           Int      @default(0)
+  amount        Int
+  status        BillingStatus @default(REQUESTED)
+  settledAt     DateTime?
+  detailFileUrl String?
+
+  createdAt     DateTime @default(now())
+}
+
+// ── 피드백(수정/개선 요청) 접수 ────────────────────────────
+
+enum FeedbackStatus {
+  OPEN // 접수됨, 아직 처리 전
+  DONE // 처리 완료(운영자가 확인 후 표시)
+}
+
+// 외부 테스터/사용자가 화면을 보다가 바로 남기는 수정·개선 요청함 — 별도 채널(카톡/메일) 없이도
+// 어느 화면에서 무엇을 겪었는지 그 자리에서 기록되고, 운영자 계정관리 옆 "피드백함"에서
+// 한 번에 모아 보고 다음 개발 요청(Claude Code)으로 정리해서 넘길 수 있도록 함
+model FeedbackReport {
+  id           String         @id @default(cuid())
+  reporterRole Role
+  reporterName String
+  pageUrl      String         // 남길 당시 보고 있던 화면 경로
+  message      String
+  status       FeedbackStatus @default(OPEN)
+  createdAt    DateTime       @default(now())
+}
+
+// ── 화면 커스터마이징(코드 수정 없이 메뉴/버튼 켜고 끄기) ──────
+
+// 고객사/운영자 좌측 메뉴의 항목별 표시여부·순서·이름을 코드(src/lib/nav.ts)의 기본값 위에
+// 덮어씀 — 값이 없으면 기본값 그대로 사용되므로, 아무 것도 설정 안 한 화면은 지금과 동일하게 보임
+model NavItemOverride {
+  id        String   @id @default(cuid())
+  role      Role     // CLIENT | OPERATOR | DRIVER
+  itemKey   String   // src/lib/nav.ts의 href(그룹 하위 항목이면 그 href, 드라이버는 탭 href)와 매칭
+  visible   Boolean  @default(true)
+  order     Int?     // null이면 기본 순서 유지
+  label     String?  // null이면 기본 이름 유지
+  updatedAt DateTime @updatedAt
+
+  @@unique([role, itemKey])
+}
+
+// 화면 곳곳의 "부가적인" 버튼(엑셀다운로드, 수기정산 추가 등)을 개별적으로 켜고 끔 — 어떤
+// 키가 있는지는 src/lib/featureFlags.ts의 FEATURE_REGISTRY가 목록의 기준(source of truth)이고,
+// 이 테이블에는 "기본값과 다르게 설정한" 것만 행으로 존재함(꺼둔 것만 저장, 없으면 켜짐)
+model FeatureFlag {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
