@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireOperator } from "@/lib/guard";
-import { issueNextInvoiceNo } from "@/lib/invoiceRange";
+import { issueInvoiceNos, InvoiceNoUnavailableError } from "@/lib/invoiceRange";
 import type { SizeCode } from "@prisma/client";
 
 const PAGE = "/operator/orders";
@@ -109,46 +109,86 @@ async function printOne(orderId: string) {
   });
   if (!order) return null;
 
+  const cj = await prisma.courierProvider.findUnique({ where: { code: "CJ" } });
+  const now = new Date();
+
   if (order.labels.length > 0) {
-    // 이미 발급된 라벨이 있으면(직접출력 등록 시 고객사가 이미 발급했거나, 운영사가 이전에 발급한
-    // 경우) 그대로 재사용 — 재출력 시 번호가 바뀌면 안 됨
-    await prisma.orderLabel.updateMany({ where: { orderId: order.id }, data: { printedAt: new Date() } });
-    await prisma.order.update({ where: { id: order.id }, data: { printStatus: "PRINTED", printedAt: new Date() } });
-    return order;
+    // 이미 발급된 운송장 번호는 그대로 재사용 — 재출력 시 번호가 바뀌면 안 됨.
+    // 고객사가 위탁출력으로 바코드 라벨만 만든 주문은 라벨에 운송장 번호가 없음 → 이때 운송장
+    // 번호를 발급해 같은 라벨(박스)에 붙임. 바코드 번호는 그대로 두어 기사 바코드 스캔도 계속 동작함.
+    const missing = order.labels.filter((l) => !l.invoiceNo);
+    const invoiceNos = await issueInvoiceNos("CJ", missing.length);
+    const labels = await prisma.$transaction(async (tx) => {
+      for (let i = 0; i < missing.length; i++) {
+        await tx.orderLabel.update({
+          where: { id: missing[i].id },
+          data: { invoiceNo: invoiceNos[i], courierId: missing[i].courierId ?? cj?.id },
+        });
+      }
+      await tx.orderLabel.updateMany({ where: { orderId: order.id }, data: { printedAt: now } });
+      const updated = await tx.orderLabel.findMany({ where: { orderId: order.id }, orderBy: { boxIndex: "asc" } });
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          printStatus: "PRINTED",
+          printedAt: now,
+          invoiceNo: order.invoiceNo ?? updated[0]?.invoiceNo,
+          courierId: order.courierId ?? cj?.id,
+        },
+      });
+      return updated;
+    });
+    return { ...order, labels };
   }
 
   // 이 스키마 변경 이전에 이미 출력된 주문(라벨 테이블 도입 전)은 Order.invoiceNo에 번호가
   // 남아있음 — 새로 발급하지 않고 그 값을 1번 박스로 그대로 옮겨(백필) 재사용함
   if (order.printStatus === "PRINTED" && order.invoiceNo) {
     const legacyLabel = await prisma.orderLabel.create({
-      data: { orderId: order.id, boxIndex: 1, invoiceNo: order.invoiceNo, courierId: order.courierId, printedAt: new Date() },
+      data: { orderId: order.id, boxIndex: 1, invoiceNo: order.invoiceNo, courierId: order.courierId, printedAt: now },
     });
-    await prisma.order.update({ where: { id: order.id }, data: { printedAt: new Date() } });
+    await prisma.order.update({ where: { id: order.id }, data: { printedAt: now } });
     return { ...order, labels: [legacyLabel] };
   }
 
-  const cj = await prisma.courierProvider.findUnique({ where: { code: "CJ" } });
-  const labels = [];
-  for (let boxIndex = 1; boxIndex <= order.quantity; boxIndex++) {
-    const rangeNo = await issueNextInvoiceNo("CJ");
-    const stamp = Date.now().toString().slice(-8) + boxIndex;
-    labels.push(
-      await prisma.orderLabel.create({
-        data: { orderId: order.id, boxIndex, invoiceNo: rangeNo ?? `CJ${stamp}`, courierId: cj?.id, printedAt: new Date() },
-      })
-    );
-  }
-  await prisma.order.update({
-    where: { id: order.id },
-    data: { printStatus: "PRINTED", printedAt: new Date(), invoiceNo: labels[0]?.invoiceNo, courierId: cj?.id },
+  // 박스 수만큼 운송장 번호를 먼저 모두 확보. 모자라면 InvoiceNoUnavailableError로 출력을 멈춤
+  // (예전처럼 임시 번호 `CJ{시각}`을 찍지 않음)
+  const invoiceNos = await issueInvoiceNos("CJ", order.quantity);
+  const labels = await prisma.$transaction(async (tx) => {
+    const created = [];
+    for (let boxIndex = 1; boxIndex <= order.quantity; boxIndex++) {
+      created.push(
+        await tx.orderLabel.create({
+          data: { orderId: order.id, boxIndex, invoiceNo: invoiceNos[boxIndex - 1], courierId: cj?.id, printedAt: now },
+        })
+      );
+    }
+    await tx.order.update({
+      where: { id: order.id },
+      data: { printStatus: "PRINTED", printedAt: now, invoiceNo: created[0]?.invoiceNo, courierId: cj?.id },
+    });
+    return created;
   });
   return { ...order, labels };
+}
+
+// 운송장 번호가 없어서 출력할 수 없으면 주문처리 화면 상단에 오류로 안내함
+async function printOneOrFail(orderId: string) {
+  try {
+    return await printOne(orderId);
+  } catch (e) {
+    if (e instanceof InvoiceNoUnavailableError) {
+      revalidatePath(PAGE);
+      fail(e.message);
+    }
+    throw e;
+  }
 }
 
 export async function printOrderAction(formData: FormData) {
   await requireOperator();
   const orderId = String(formData.get("orderId"));
-  const order = await printOne(orderId);
+  const order = await printOneOrFail(orderId);
   revalidatePath(PAGE);
   if (order && order.labels.length > 0) {
     redirect(`/operator/orders/label?labelIds=${order.labels.map((l) => l.id).join(",")}`);
@@ -160,7 +200,7 @@ export async function printBulkOrderAction(formData: FormData) {
   const orderIds = formData.getAll("orderIds").map(String);
   const labelIds: string[] = [];
   for (const id of orderIds) {
-    const order = await printOne(id);
+    const order = await printOneOrFail(id);
     if (order) labelIds.push(...order.labels.map((l) => l.id));
   }
   revalidatePath(PAGE);

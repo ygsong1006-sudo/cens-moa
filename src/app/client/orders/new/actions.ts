@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClient } from "@/lib/guard";
 import { createOrderWithUniqueNo, SIZE_KO_TO_CODE, PRINT_TYPE_KO_TO_CODE } from "@/lib/orderNo";
-import { issueNextInvoiceNo } from "@/lib/invoiceRange";
+import { issueInvoiceNos, InvoiceNoUnavailableError } from "@/lib/invoiceRange";
 import * as XLSX from "xlsx";
 import type { SizeCode, PrintType } from "@prisma/client";
 
@@ -93,36 +93,50 @@ async function printOne(orderId: string, clientId: string) {
   }
 
   const cj = await prisma.courierProvider.findUnique({ where: { code: "CJ" } });
-  const labels = [];
-  for (let boxIndex = 1; boxIndex <= order.quantity; boxIndex++) {
-    if (order.printType === "DIRECT") {
-      const rangeNo = await issueNextInvoiceNo("CJ");
-      const stamp = Date.now().toString().slice(-8) + boxIndex;
-      labels.push(
-        await prisma.orderLabel.create({
-          data: { orderId: order.id, boxIndex, invoiceNo: rangeNo ?? `CJ${stamp}`, courierId: cj?.id, printedAt: new Date() },
-        })
-      );
-    } else {
-      const stamp = Date.now().toString().slice(-8);
-      labels.push(
-        await prisma.orderLabel.create({
-          data: { orderId: order.id, boxIndex, barcodeNo: `BC-${stamp}-${boxIndex}`, courierId: cj?.id, printedAt: new Date() },
+  // 직접출력은 박스 수만큼 운송장 번호를 먼저 모두 확보한다. 모자라면 InvoiceNoUnavailableError로
+  // 출력을 멈춘다(예전처럼 임시 번호를 찍지 않음).
+  const invoiceNos = order.printType === "DIRECT" ? await issueInvoiceNos("CJ", order.quantity) : [];
+  const stamp = Date.now().toString().slice(-8);
+  const now = new Date();
+  // 라벨 생성과 주문 갱신을 한 트랜잭션으로 묶어, 중간에 실패해도 일부 박스만 라벨이 생기지 않게 함
+  const labels = await prisma.$transaction(async (tx) => {
+    const created = [];
+    for (let boxIndex = 1; boxIndex <= order.quantity; boxIndex++) {
+      created.push(
+        await tx.orderLabel.create({
+          data:
+            order.printType === "DIRECT"
+              ? { orderId: order.id, boxIndex, invoiceNo: invoiceNos[boxIndex - 1], courierId: cj?.id, printedAt: now }
+              : { orderId: order.id, boxIndex, barcodeNo: `BC-${stamp}-${boxIndex}`, courierId: cj?.id, printedAt: now },
         })
       );
     }
-  }
-  await prisma.order.update({
-    where: { id: order.id },
-    data: { printStatus: "PRINTED", printedAt: new Date(), invoiceNo: labels[0]?.invoiceNo, barcodeNo: labels[0]?.barcodeNo, courierId: cj?.id },
+    await tx.order.update({
+      where: { id: order.id },
+      data: { printStatus: "PRINTED", printedAt: now, invoiceNo: created[0]?.invoiceNo, barcodeNo: created[0]?.barcodeNo, courierId: cj?.id },
+    });
+    return created;
   });
   return { ...order, labels };
+}
+
+// 운송장 번호가 없어서 출력할 수 없으면 화면 상단에 오류로 안내함
+async function printOneOrFail(orderId: string, clientId: string) {
+  try {
+    return await printOne(orderId, clientId);
+  } catch (e) {
+    if (e instanceof InvoiceNoUnavailableError) {
+      revalidatePath(PAGE);
+      fail(e.message);
+    }
+    throw e;
+  }
 }
 
 export async function printOneAction(formData: FormData) {
   const session = await requireClient();
   const orderId = String(formData.get("orderId"));
-  const order = await printOne(orderId, session.clientId!);
+  const order = await printOneOrFail(orderId, session.clientId!);
   revalidatePath("/client/orders/new");
   if (!order || order.labels.length === 0) return;
   const labelIds = order.labels.map((l) => l.id).join(",");
@@ -173,7 +187,7 @@ export async function printBulkAction(formData: FormData) {
   const entrustLabelIds: string[] = [];
   const directLabelIds: string[] = [];
   for (const id of orderIds) {
-    const order = await printOne(id, session.clientId!);
+    const order = await printOneOrFail(id, session.clientId!);
     if (!order || order.labels.length === 0) continue;
     if (order.printType === "ENTRUST") entrustLabelIds.push(...order.labels.map((l) => l.id));
     else directLabelIds.push(...order.labels.map((l) => l.id));

@@ -4,10 +4,12 @@ import { AppShell, PageHeader } from "@/components/AppShell";
 import { operatorNav } from "@/lib/nav";
 import { registerModeLabel, rangeTypeLabel } from "@/lib/labels";
 import { remainingQty } from "@/lib/invoiceRange";
+import { AlertBanner } from "@/components/AlertBanner";
 import { addInvoiceRangeAction, deleteInvoiceRangeAction } from "./actions";
 
-export default async function OperatorInvoiceRangesPage() {
+export default async function OperatorInvoiceRangesPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const session = await requireOperator();
+  const { error } = await searchParams;
 
   const [couriers, ranges] = await Promise.all([
     prisma.courierProvider.findMany({ orderBy: { name: "asc" } }),
@@ -18,6 +20,7 @@ export default async function OperatorInvoiceRangesPage() {
     <AppShell role="운영자" orgName={session.orgName} userName={session.name} navItems={operatorNav} currentPath="/operator/invoice-ranges">
       <PageHeader title="기준정보 - 운송장대역관리" breadcrumb="기준정보 > 운송장대역관리" />
       <div className="p-8 space-y-6">
+        <AlertBanner message={error} />
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <p className="text-sm font-medium text-slate-700 mb-3">운송장 대역 등록</p>
           <form action={addInvoiceRangeAction} className="space-y-3">

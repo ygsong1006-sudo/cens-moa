@@ -241,7 +241,7 @@ export default async function ClientOrderNewPage({
           </div>
         </div>
         <p className="text-xs text-slate-400">
-          * 위탁출력은 출력 시 바코드번호가 부여되고, 집화완료 시점에 송장번호가 함께 표시됩니다. 직접출력은 등록 즉시 송장번호가 부여됩니다.
+          * 위탁출력은 출력 시 바코드번호가 부여되고, 집화완료 시점에 송장번호가 함께 표시됩니다. 직접출력은 처음 출력할 때 송장번호가 부여됩니다.
         </p>
       </div>
     </AppShell>
