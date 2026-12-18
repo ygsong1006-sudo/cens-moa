@@ -1,9 +1,7 @@
 generator client {
   provider      = "prisma-client-js"
-  // 로컬 개발(Windows)에서 생성해도 Netlify Functions(AWS Lambda, Amazon Linux)용 엔진이
-  // 함께 내려받아지도록 배포 대상 플랫폼을 명시함 — 그래야 Windows에서 빌드해 배포해도 서버리스
-  // 런타임에서 정상 동작함
-  binaryTargets = ["native", "rhel-openssl-3.0.x", "debian-openssl-3.0.x"]
+  // 원온컴퍼니 서버 PC(Windows)에서 직접 빌드·실행하므로 그 PC의 엔진(native)만 받음
+  binaryTargets = ["native"]
 }
 
 datasource db {
