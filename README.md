@@ -30,7 +30,7 @@ npm run dev                 # http://localhost:3000
 - 마이그레이션 이력(`prisma/migrations`)은 넣지 않았습니다. 초기 개발 때 SQLite로 만든 이력이라 지금의
   PostgreSQL 스키마와 맞지 않습니다. 스키마 반영은 `prisma db push` 또는 `schema.sql`로 하세요.
 - `npm run build`는 `next build --webpack`입니다(기존 운영 빌드와 같은 방식 유지).
-- 운영은 원온컴퍼니 사무실 PC 한 곳(PM2 `taekbaemoa`, 포트 3001)입니다. Netlify(센터스토어용) 배포 설정은 제거했습니다.
+- Netlify 배포 설정은 제거했습니다. 로컬 PC에서 개발·실행하는 것을 기준으로 합니다(업로드 파일은 `public/uploads`).
 
 ## 테스트 계정 (seed 기준)
 

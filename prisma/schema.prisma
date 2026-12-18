@@ -1,6 +1,6 @@
 generator client {
   provider      = "prisma-client-js"
-  // 원온컴퍼니 서버 PC(Windows)에서 직접 빌드·실행하므로 그 PC의 엔진(native)만 받음
+  // 로컬 PC에서 직접 빌드·실행하므로 그 PC의 엔진(native)만 받음
   binaryTargets = ["native"]
 }
 
