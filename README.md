@@ -15,7 +15,7 @@
 - Prisma 6 + PostgreSQL
 - 인증: 자체 구현(bcryptjs + jose JWT httpOnly 쿠키, 화면별 쿠키 분리: `moa_session_operator` / `_client` / `_driver`)
 - 엑셀: `xlsx`(SheetJS), 바코드: `jsbarcode`(출력), `@zxing/browser`(카메라 스캔)
-- 파일 업로드: Netlify Blobs(배포 환경) / `public/uploads`(로컬 개발) — `src/lib/upload.ts`
+- 파일 업로드: 서버 PC의 `public/uploads` 폴더 — `src/lib/upload.ts`
 
 ## 로컬 실행
 
@@ -29,9 +29,8 @@ npm run dev                 # http://localhost:3000
 
 - 마이그레이션 이력(`prisma/migrations`)은 넣지 않았습니다. 초기 개발 때 SQLite로 만든 이력이라 지금의
   PostgreSQL 스키마와 맞지 않습니다. 스키마 반영은 `prisma db push` 또는 `schema.sql`로 하세요.
-- `npm run build`는 `next build --webpack`입니다. Turbopack 빌드는 Netlify 서버리스 함수에서
-  `@prisma/client`를 못 찾는 문제가 있어 webpack으로 고정했습니다(`next.config.ts`의 `serverExternalPackages`도 같은 이유).
-- `prisma/schema.prisma`의 `binaryTargets`에 리눅스 엔진이 들어 있는 것은 Windows에서 빌드해 리눅스(서버리스)에 배포하기 위해서입니다.
+- `npm run build`는 `next build --webpack`입니다(기존 운영 빌드와 같은 방식 유지).
+- 운영은 원온컴퍼니 사무실 PC 한 곳(PM2 `taekbaemoa`, 포트 3001)입니다. Netlify(센터스토어용) 배포 설정은 제거했습니다.
 
 ## 테스트 계정 (seed 기준)
 
